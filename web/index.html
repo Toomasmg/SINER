@@ -467,6 +467,24 @@
   </form>
 </dialog>
 
+<!-- Hay una versión nueva: elegir cuándo y cómo -->
+<dialog class="modal" id="dlg-upd" aria-labelledby="upd-title" closedby="closerequest">
+  <h2 id="upd-title">Hay una versión nueva</h2>
+  <p id="upd-sub"></p>
+  <p class="upd-nota">El programa se reinicia solo al actualizar. Tus pólizas no se tocan, y si tenés una póliza a medio cargar queda guardada y la retomás al volver.</p>
+  <div class="upd-btns">
+    <button type="button" class="btn solid" id="upd-ahora" autofocus>Actualizar ahora</button>
+    <button type="button" class="btn" id="upd-luego">Más tarde</button>
+    <button type="button" class="btn" id="upd-manual">Lo hago yo, a mano</button>
+  </div>
+  <small class="upd-ayuda">«Más tarde» te vuelve a preguntar en 1 hora. «A mano» abre la página de descarga: bajás el archivo y reemplazás el programa.</small>
+</dialog>
+<dialog class="modal" id="dlg-borrador" aria-labelledby="bor-title" closedby="none">
+  <h2 id="bor-title">Quedó una póliza sin guardar</h2>
+  <p id="bor-sub"></p>
+  <div class="modal-actions"><button type="button" class="btn" id="bor-no">Descartar</button><button type="button" class="btn solid" id="bor-si" autofocus>Seguir donde estaba</button></div>
+</dialog>
+
 <!-- Novedades: invitación al recorrido y tarjeta de la guía -->
 <dialog class="modal" id="dlg-nov" aria-labelledby="nov-title" closedby="closerequest">
   <h2 id="nov-title">Siner se actualizó</h2>

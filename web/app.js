@@ -165,6 +165,7 @@ async function cargar() {
   S.polizas = S.todas.filter((p) => !p.anulada);      // todo el programa trabaja con las activas
   S.anuladas = S.todas.filter((p) => p.anulada);
   S.version = j.version;
+  S.borrador = j.borrador || null;
   S.update = j.update;
   S.config = j.config;
   S.papelera = j.papelera || [];
@@ -703,6 +704,7 @@ async function cerrarForm() {
     if (!ok) return;
   }
   limpiarPdfForm();
+  await borrarBorrador();
   $('#dlg-form').close();
 }
 async function guardarForm(ev) {
@@ -724,6 +726,7 @@ async function guardarForm(ev) {
     if (S.pdfPendiente && !S.editId) await adjuntarPdf(rg.id);
     formInicial = formValores();
     limpiarPdfForm();
+    await borrarBorrador();
     $('#dlg-form').close();
     await cargar();
     say('ok', `${nueva ? 'Póliza creada' : 'Póliza actualizada'}: ${[datos.asegurado, datos.compania].filter(Boolean).join(' · ') || 'sin datos de identificación'}`);
@@ -1378,13 +1381,14 @@ function renderUpdate() {
   const u = S.update;
   const b = $('#btn-update');
   b.hidden = !(u && u.disponible);
+  intentarPreguntarUpdate();
   if (u && u.disponible) b.textContent = `Hay una versión nueva (${u.version}): actualizar`;
   $('#ver').textContent = S.version ? `Versión ${S.version}` : '';
 }
-async function actualizar() {
+async function actualizar(directo = false) {
   const u = S.update;
   if (!u || !u.disponible) return;
-  const ok = await confirmar({
+  const ok = directo || await confirmar({
     titulo: `Actualizar a la versión ${u.version}`,
     msg: `Se descarga la versión nueva (${Math.max(1, Math.round((u.tam || 0) / 1048576))} MB) y el programa se reinicia solo. Tus pólizas y compañías no se tocan.${u.notas ? '\n\nNovedades:\n' + u.notas : ''}`,
     ok: 'Actualizar ahora',
@@ -1905,6 +1909,57 @@ function eventosTour() {
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && TOUR && !document.querySelector('dialog[open]')) cerrarTour(); });
 }
 
+/* ---------- Borrador: lo que se está cargando no se pierde si el programa se cierra ---------- */
+let borradorT = null;
+const guardarBorrador = () => {
+  clearTimeout(borradorT);
+  if (!$('#dlg-form').open || formValores() === formInicial) return Promise.resolve();
+  const datos = Object.fromEntries(CAMPOS_FORM.map((k) => [k, FM()[k].value]));
+  return api('/api/borrador', { id: S.editId, datos, pagada: FM().pagada.checked }).catch(() => {});
+};
+const borrarBorrador = () => { clearTimeout(borradorT); S.borrador = null; return api('/api/borrador', { borrar: true }).catch(() => {}); };
+const programarBorrador = () => { clearTimeout(borradorT); borradorT = setTimeout(guardarBorrador, 700); };
+function ofrecerBorrador() {
+  const b = S.borrador;
+  if (!b || $('#dlg-form').open) return;
+  const quien = [b.datos.asegurado, b.datos.patente].filter(Boolean).join(' · ') || 'sin nombre todavía';
+  $('#bor-sub').textContent = `${b.id ? 'Estabas editando una póliza' : 'Estabas cargando una póliza nueva'} (${quien}). El programa se cerró antes de que la guardaras. ¿Seguís donde estabas?`;
+  $('#dlg-borrador').showModal();
+}
+function recuperarBorrador() {
+  const b = S.borrador;
+  $('#dlg-borrador').close();
+  if (b.id && !S.polizas.some((p) => p.id === b.id)) { borrarBorrador(); say('warn', 'Esa póliza ya no existe, así que no se pudo retomar.'); return; }
+  abrirForm(b.id || null);
+  CAMPOS_FORM.forEach((k) => { FM()[k].value = b.datos[k] || ''; });
+  FM().pagada.checked = !!b.pagada;
+  aplicarRamoForm();
+  pistaVigencia();                      // formInicial queda con lo guardado: al cerrar, avisa que hay cambios sin guardar
+}
+
+/* ---------- Actualización: preguntar cuándo, sin interrumpir ---------- */
+let updPosponer = 0, updPreguntada = '';
+function intentarPreguntarUpdate() {
+  const u = S.update;
+  if (!u || !u.disponible || !S.cargado || Date.now() < updPosponer || updPreguntada === u.version) return;
+  if (document.querySelector('dialog[open]')) return;                       // nunca encima de otra ventana: ella puede estar escribiendo
+  updPreguntada = u.version;
+  $('#upd-title').textContent = `Hay una versión nueva: ${u.version}`;
+  $('#upd-sub').textContent = `Estás con la ${S.version}. La descarga pesa unos ${Math.max(1, Math.round((u.tam || 0) / 1048576))} MB.`;
+  $('#dlg-upd').showModal();
+}
+function eventosUpdate() {
+  const posponer = (ms) => { updPosponer = Date.now() + ms; updPreguntada = ''; $('#dlg-upd').close(); };
+  $('#upd-luego').addEventListener('click', () => posponer(3600000));
+  $('#dlg-upd').addEventListener('cancel', () => { updPosponer = Date.now() + 3600000; updPreguntada = ''; });
+  $('#upd-manual').addEventListener('click', async () => {
+    posponer(24 * 3600000);
+    try { await api('/api/abrir-url', { url: 'https://github.com/Toomasmg/gestor-seguros/releases/latest' }); say('ok', 'Se abrió la página de descarga. Bajá «Siner.exe» y reemplazalo con el programa cerrado.', 15000); } catch (e) { falla(e); }
+  });
+  $('#upd-ahora').addEventListener('click', async () => { $('#dlg-upd').close(); await guardarBorrador(); actualizar(true); });
+  setInterval(intentarPreguntarUpdate, 20000);
+}
+
 /* ---------- Compañías ---------- */
 async function compAgregar(ev) {
   ev.preventDefault();
@@ -2031,6 +2086,12 @@ function eventos() {
   $('#v-sinavisar').addEventListener('change', (e) => { S.soloSinAvisar = e.target.checked; PAG.v = 0; render(); });
   eventosTanda();
   eventosTour();
+  eventosUpdate();
+  $('#bor-si').addEventListener('click', recuperarBorrador);
+  $('#bor-no').addEventListener('click', () => { $('#dlg-borrador').close(); borrarBorrador(); });
+  $('#dlg-form').addEventListener('input', programarBorrador);
+  $('#dlg-form').addEventListener('change', programarBorrador);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') guardarBorrador(); });
   FM().ramo.addEventListener('change', aplicarRamoForm);
   $('#page-com').addEventListener('click', (e) => {
     const t = e.target.closest('[data-comtab]'); if (t) { S.comTab = t.dataset.comtab; renderCom(); return; }
@@ -2253,7 +2314,7 @@ function eventos() {
   try {
     await cargar();
     if (S.respaldo && S.respaldo.error) say('warn', S.respaldo.error, 25000);
-    await revisarNovedades();
+    if (S.borrador) ofrecerBorrador(); else await revisarNovedades();
   } catch (e) {
     say('err', 'No se pudieron cargar los datos: ' + e.message);
   }

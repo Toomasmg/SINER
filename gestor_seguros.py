@@ -60,7 +60,7 @@ def resolver_db():
 
 
 DB_PATH = resolver_db()
-APP_VERSION = "1.8.1"
+APP_VERSION = "1.8.2"
 REPO = "Toomasmg/gestor-seguros"
 UPDATE = {"comprobado": False, "disponible": False, "version": "", "url": "", "sha": "", "tam": 0, "notas": "", "error": ""}
 VENTANA = None
@@ -428,6 +428,23 @@ class DB:
                 self.con.execute("UPDATE polizas SET pagada=0, pagada_el='', pct_cobrado='' WHERE id=?", (int(pid),))
             self.con.commit()
             return True
+
+    def borrador_get(self):
+        with self.lock:
+            r = self.con.execute("SELECT valor FROM config WHERE clave='borrador'").fetchone()
+        try:
+            return json.loads(r[0]) if r else None
+        except ValueError:
+            return None
+
+    def borrador_set(self, datos):
+        with self.lock:
+            if datos is None:
+                self.con.execute("DELETE FROM config WHERE clave='borrador'")
+            else:
+                self.con.execute("INSERT INTO config(clave, valor) VALUES('borrador', ?) ON CONFLICT(clave) DO UPDATE SET valor=excluded.valor",
+                                 (json.dumps(datos, ensure_ascii=False),))
+            self.con.commit()
 
     def set_seguimiento(self, pid, estado):
         if estado not in ("", "avisado", "respondio", "no_renueva"):
@@ -1325,7 +1342,7 @@ def renovar_datos(d):
 
 
 # ------------------------------------------------------------------ archivos adjuntos
-_URL_WA = re.compile(r"^(https://wa\.me/\d{6,16}(\?[^\s]*)?|https://web\.whatsapp\.com/send\?[^\s]+|whatsapp://send\?[^\s]+)$")
+_URL_WA = re.compile(r"^(https://wa\.me/\d{6,16}(\?[^\s]*)?|https://web\.whatsapp\.com/send\?[^\s]+|whatsapp://send\?[^\s]+|https://github\.com/Toomasmg/gestor-seguros/releases/latest)$")
 _RESERVADOS = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)), *(f"LPT{i}" for i in range(1, 10))}
 
 
@@ -1520,7 +1537,7 @@ class Handler(BaseHTTPRequestHandler):
                                     "version": APP_VERSION, "update": _estado_update(),
                                     "config": cargar_config(), "respaldo": estado_respaldo(),
                                     "adjuntos": db.adjuntos_listar(), "archivos": info_archivos(), "papelera": db.papelera(),
-                                    "renovaciones": db.renovaciones(), "porcentajes": db.porcentajes(), "cobros": db.cobros(), "avisos": db.avisos()})
+                                    "renovaciones": db.renovaciones(), "porcentajes": db.porcentajes(), "cobros": db.cobros(), "avisos": db.avisos(), "borrador": db.borrador_get()})
         self._err("No encontrado", 404)
 
     def _auth(self):
@@ -1572,6 +1589,22 @@ class Handler(BaseHTTPRequestHandler):
             if ruta == "/api/poliza/pago":
                 if not db.set_pago(d.get("id"), bool(d.get("pagada")), d.get("fecha") or None):
                     return self._err("No se encontró la póliza.")
+                return self._send(200, {"ok": True})
+            if ruta == "/api/borrador":
+                # Lo que se está cargando en el formulario se guarda aparte, así no se pierde si el programa se cierra.
+                if d.get("borrar"):
+                    db.borrador_set(None)
+                    return self._send(200, {"ok": True})
+                vals = d.get("datos") if isinstance(d.get("datos"), dict) else {}
+                datos = {c: str(vals.get(c) or "")[:600] for c in CAMPOS}
+                if any(datos.values()):
+                    try:
+                        pid = int(d.get("id")) if d.get("id") else None
+                    except (TypeError, ValueError):
+                        pid = None
+                    db.borrador_set({"id": pid, "datos": datos, "pagada": bool(d.get("pagada")), "guardado": datetime.now().isoformat(timespec="seconds")})
+                else:
+                    db.borrador_set(None)
                 return self._send(200, {"ok": True})
             if ruta == "/api/poliza/seguimiento":
                 if not db.set_seguimiento(d.get("id"), d.get("estado", "")):

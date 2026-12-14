@@ -721,3 +721,7 @@ dialog.modal.wide#dlg-tanda[open] { width: min(720px, 94vw); }
 @media (max-width: 900px) { .tour { right: 16px; left: 16px; width: auto; bottom: 48px; } }
 .com-card b { white-space: nowrap; }
 @media (max-width: 900px) { .com-card b { font-size: 24px; } }
+
+.upd-nota { margin: 12px 0 0; font-size: 14px; }
+.upd-btns { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
+.upd-ayuda { display: block; margin-top: 14px; color: var(--muted); font-size: 13px; line-height: 1.45; }
