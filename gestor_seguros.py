@@ -60,7 +60,7 @@ def resolver_db():
 
 
 DB_PATH = resolver_db()
-APP_VERSION = "1.8.0"
+APP_VERSION = "1.8.1"
 REPO = "Toomasmg/gestor-seguros"
 UPDATE = {"comprobado": False, "disponible": False, "version": "", "url": "", "sha": "", "tam": 0, "notas": "", "error": ""}
 VENTANA = None
@@ -1855,10 +1855,14 @@ def _vigilante(proc):
                 break
         if BYE and ahora - BYE > 6 and LAST_PING < BYE:
             break
-        if LAST_PING and ahora - LAST_PING > 180:
-            break
-        if not LAST_PING and ahora - inicio > 120:
-            break
+        if proc is None:
+            # Sin el proceso de la ventana, las señales de la página son lo único que hay. Edge «duerme» las ventanas que
+            # quedan tapadas (por ejemplo por WhatsApp) y entonces la página no manda señales: por eso se espera mucho antes
+            # de dar la ventana por cerrada. Cerrar la ventana avisa con /api/bye y el programa termina enseguida.
+            if LAST_PING and ahora - LAST_PING > 1800:
+                break
+            if not LAST_PING and ahora - inicio > 120:
+                break
         if date.today() != ultimo_dia:          # aviso de Windows una vez por día
             ultimo_dia = date.today()
             n = alertas_pendientes()

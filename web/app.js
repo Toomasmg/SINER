@@ -2236,10 +2236,12 @@ function eventos() {
     .catch(() => { if (++fallos === 3) say('err', 'Se perdió la conexión con el programa. Cerralo y volvé a abrirlo.'); });
   ping();
   setInterval(ping, 10000);
+  // un candado abierto evita que el navegador «duerma» la página cuando queda tapada por otra ventana (p. ej. WhatsApp)
+  if (navigator.locks) navigator.locks.request('siner-abierto', () => new Promise(() => {})).catch(() => {});
   // la comprobación de actualizaciones corre en segundo plano en el programa; se consulta un rato después de abrir
   setInterval(async () => { try { const s = await api('/api/state'); S.update = s.update; renderUpdate(); } catch { /* sin conexión */ } }, 600000);
   for (const ms of [9000, 45000]) setTimeout(async () => { try { const s = await api('/api/state'); S.update = s.update; renderUpdate(); } catch { /* sin conexión */ } }, ms);
-  addEventListener('pagehide', () => { try { fetch('/api/bye', { method: 'POST', keepalive: true, headers: { 'X-Token': TOKEN } }); } catch { /* cierre */ } });
+  addEventListener('pagehide', (e) => { if (e.persisted) return; try { fetch('/api/bye', { method: 'POST', keepalive: true, headers: { 'X-Token': TOKEN } }); } catch { /* cierre */ } });
 }
 
 /* ---------- Inicio ---------- */
