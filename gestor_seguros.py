@@ -60,9 +60,9 @@ def resolver_db():
 
 
 DB_PATH = resolver_db()
-APP_VERSION = "1.8.2"
+APP_VERSION = "1.8.3"
 REPO = "Toomasmg/gestor-seguros"
-UPDATE = {"comprobado": False, "disponible": False, "version": "", "url": "", "sha": "", "tam": 0, "notas": "", "error": ""}
+UPDATE = {"comprobado": False, "disponible": False, "version": "", "url": "", "sha": "", "tam": 0, "notas": "", "error": "", "fallo": ""}
 VENTANA = None
 TOKEN = secrets.token_urlsafe(24)
 PORT = 0
@@ -1535,6 +1535,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, {"ok": True, "polizas": db.polizas(), "companias": db.companias(),
                                     "alerta_dias": ALERTA_DIAS, "db": DB_PATH,
                                     "version": APP_VERSION, "update": _estado_update(),
+                                    "exe": sys.executable if getattr(sys, "frozen", False) else "",
                                     "config": cargar_config(), "respaldo": estado_respaldo(),
                                     "adjuntos": db.adjuntos_listar(), "archivos": info_archivos(), "papelera": db.papelera(),
                                     "renovaciones": db.renovaciones(), "porcentajes": db.porcentajes(), "cobros": db.cobros(), "avisos": db.avisos(), "borrador": db.borrador_get()})
@@ -1721,8 +1722,23 @@ def _version(s):
     return tuple(int(x) for x in re.findall(r"\d+", str(s))[:3]) or (0,)
 
 
+_ARCHIVO_FALLO = os.path.join(os.environ.get("LOCALAPPDATA", APP_DIR), "GestorSeguros", "update_fallo.txt")
+
+
+def _leer_fallo_update():
+    """Si la actualización anterior no pudo reemplazar el programa, el .bat lo dejó anotado: se le avisa a la persona."""
+    try:
+        if os.path.exists(_ARCHIVO_FALLO):
+            with open(_ARCHIVO_FALLO, encoding="utf-8", errors="replace") as f:
+                UPDATE["fallo"] = f.read().strip()[:300]
+            os.remove(_ARCHIVO_FALLO)
+            registro("la actualización anterior falló: " + UPDATE["fallo"])
+    except Exception:
+        pass
+
+
 def _estado_update():
-    return {k: UPDATE[k] for k in ("comprobado", "disponible", "version", "tam", "notas", "error")}
+    return {k: UPDATE[k] for k in ("comprobado", "disponible", "version", "tam", "notas", "error", "fallo")}
 
 
 def comprobar_actualizacion():
@@ -1780,6 +1796,7 @@ def _hilo_actualizaciones():
 
 
 def _salir():
+    registro("salgo para actualizar")
     if VENTANA is not None and VENTANA.poll() is None:
         try:
             VENTANA.terminate()
@@ -1814,16 +1831,26 @@ def aplicar_actualizacion():
         os.remove(destino)
         return False, "La descarga no coincide con la firma de seguridad. No se instaló nada."
     bat = os.path.join(tempfile.gettempdir(), "gestor_seguros_actualizar.bat")
+    fallo = _ARCHIVO_FALLO
+    os.makedirs(os.path.dirname(fallo), exist_ok=True)
+    registro(f"actualizando {APP_VERSION} -> {UPDATE.get('version')} en {sys.executable}")
     with open(bat, "w", encoding="utf-8") as f:
         f.write(f'''@echo off
 chcp 65001 >nul
 set "VIEJO={sys.executable}"
 set "NUEVO={destino}"
+set "FALLO={fallo}"
+for %%F in ("%VIEJO%") do set "NOMBRE=%%~nxF"
 for /l %%i in (1,1,120) do (
   move /y "%NUEVO%" "%VIEJO%" >nul 2>&1 && goto listo
+  if %%i==4 taskkill /F /IM "%NOMBRE%" >nul 2>&1
+  if %%i==20 taskkill /F /IM "%NOMBRE%" >nul 2>&1
   ping -n 2 127.0.0.1 >nul
 )
-exit /b 1
+echo No se pudo reemplazar el programa: otro Siner abierto o el antivirus lo estaban usando. > "%FALLO%"
+set "PYINSTALLER_RESET_ENVIRONMENT=1"
+start "" "%VIEJO%"
+(goto) 2>nul & del "%~f0"
 :listo
 set "PYINSTALLER_RESET_ENVIRONMENT=1"
 start "" "%VIEJO%"
@@ -1836,6 +1863,81 @@ start "" "%VIEJO%"
     subprocess.Popen(["cmd", "/c", bat], creationflags=0x00000208, close_fds=True, env=entorno)
     threading.Timer(1.2, _salir).start()
     return True, "Actualizando… el programa se reinicia solo."
+
+
+# ------------------------------------------------------------------ registro de lo que pasa (para saber por qué se cierra)
+_LOG = os.path.join(os.environ.get("LOCALAPPDATA", APP_DIR), "GestorSeguros", "registro.log")
+
+
+def registro(texto):
+    """Anota una línea en registro.log. Nunca escribe datos de clientes: solo eventos del programa."""
+    if os.environ.get("SEGUROS_DB"):                     # pruebas: no ensuciar el registro real
+        return
+    try:
+        os.makedirs(os.path.dirname(_LOG), exist_ok=True)
+        if os.path.exists(_LOG) and os.path.getsize(_LOG) > 200_000:
+            os.replace(_LOG, _LOG + ".viejo")
+        with open(_LOG, "a", encoding="utf-8") as f:
+            f.write(f"{datetime.now():%Y-%m-%d %H:%M:%S} [pid {os.getpid()} v{APP_VERSION}] {texto}\n")
+    except Exception:
+        pass
+
+
+def _errores_al_registro():
+    import traceback
+
+    def hook(tipo, valor, tb):
+        registro("ERROR no controlado: " + "".join(traceback.format_exception(tipo, valor, tb))[-1500:])
+    sys.excepthook = hook
+    threading.excepthook = lambda a: hook(a.exc_type, a.exc_value, a.exc_traceback)
+
+
+_MUTEX = None
+
+
+def _soy_la_unica_instancia():
+    """Un nombre de mutex de Windows evita tener dos programas abiertos a la vez (comparten la misma ventana de Edge)."""
+    global _MUTEX
+    if os.name != "nt" or os.environ.get("SEGUROS_DB"):
+        return True
+    try:
+        import ctypes
+        k = ctypes.windll.kernel32
+        _MUTEX = k.CreateMutexW(None, False, "Local\\SinerGestorSeguros")
+        return k.GetLastError() != 183                    # 183 = ya existía
+    except Exception:
+        return True
+
+
+def _otra_instancia_url():
+    """Si ya hay un Siner andando, devuelve su dirección para abrirle una ventana en vez de arrancar otro."""
+    for puerto in range(47931, 47941):
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{puerto}/", timeout=1.5) as r:
+                if APP_TITLE.encode() in r.read(4000):
+                    return f"http://127.0.0.1:{puerto}/"
+        except Exception:
+            continue
+    return None
+
+
+def _cerrar_copias_viejas():
+    """Si no hay ninguna versión nueva abierta, cualquier otro Siner/GestorSeguros que siga corriendo es una copia vieja
+    que quedó colgada: se cierra para que no le cierre la ventana a esta."""
+    if os.name != "nt" or not getattr(sys, "frozen", False):
+        return
+    propios = {os.getpid(), os.getppid()}
+    for imagen in ("Siner.exe", "GestorSeguros.exe"):
+        try:
+            salida = subprocess.run(["tasklist", "/FI", f"IMAGENAME eq {imagen}", "/FO", "CSV", "/NH"], capture_output=True,
+                                    text=True, timeout=10, creationflags=0x08000000).stdout
+        except Exception:
+            continue
+        for linea in salida.splitlines():
+            partes = [x.strip('"') for x in linea.split('","')]
+            if len(partes) > 1 and partes[1].isdigit() and int(partes[1]) not in propios:
+                registro(f"cierro una copia vieja de {imagen} (pid {partes[1]})")
+                subprocess.run(["taskkill", "/F", "/PID", partes[1]], capture_output=True, timeout=10, creationflags=0x08000000)
 
 
 # ------------------------------------------------------------------ ventana y ciclo de vida
@@ -1878,29 +1980,39 @@ def _vigilante(proc):
     """Cierra el programa cuando la ventana se cerró (o dejó de dar señales)."""
     inicio = time.time()
     ultimo_dia = date.today()
+    motivo = ""
     while True:
         time.sleep(1)
         ahora = time.time()
         if proc is not None and proc.poll() is not None:
             if ahora - inicio < 15:      # el navegador cedió la ventana a otro proceso: seguir por señales
+                registro("la ventana pasó a otro proceso del navegador; sigo por las señales de la página")
                 proc = None
             else:
+                motivo = f"el proceso de la ventana terminó (código {proc.returncode})"
                 break
         if BYE and ahora - BYE > 6 and LAST_PING < BYE:
+            motivo = "la página avisó que se cerró y no volvió a dar señales"
             break
         if proc is None:
             # Sin el proceso de la ventana, las señales de la página son lo único que hay. Edge «duerme» las ventanas que
             # quedan tapadas (por ejemplo por WhatsApp) y entonces la página no manda señales: por eso se espera mucho antes
             # de dar la ventana por cerrada. Cerrar la ventana avisa con /api/bye y el programa termina enseguida.
             if LAST_PING and ahora - LAST_PING > 1800:
+                motivo = f"hace {int(ahora - LAST_PING)} s que la página no da señales"
                 break
             if not LAST_PING and ahora - inicio > 120:
+                motivo = "la página nunca dio señales"
                 break
         if date.today() != ultimo_dia:          # aviso de Windows una vez por día
             ultimo_dia = date.today()
-            n = alertas_pendientes()
-            if n:
-                toast(APP_TITLE, f"{n} póliza(s) vencidas o por vencer (≤ {ALERTA_DIAS} días)")
+            try:
+                n = alertas_pendientes()
+                if n:
+                    toast(APP_TITLE, f"{n} póliza(s) vencidas o por vencer (≤ {ALERTA_DIAS} días)")
+            except Exception as e:
+                registro(f"no se pudo avisar de los vencimientos: {e}")
+    registro("me cierro: " + motivo)
     if proc is not None and proc.poll() is None:
         try:
             proc.terminate()
@@ -1911,6 +2023,19 @@ def _vigilante(proc):
 
 def main():
     global PORT
+    _errores_al_registro()
+    if not _soy_la_unica_instancia():
+        url = _otra_instancia_url()
+        if url:
+            registro("ya había un Siner abierto: le abro una ventana y salgo")
+            abrir_ventana(url)
+            time.sleep(1)
+            os._exit(0)
+        registro("el candado existía pero no encontré el otro programa: sigo normal")
+    else:
+        _cerrar_copias_viejas()
+    registro(f"arranca ({sys.executable})")
+    _leer_fallo_update()
     srv = None
     for puerto in list(range(47931, 47941)) + [0]:     # puerto fijo: así el navegador recuerda las preferencias
         try:

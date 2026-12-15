@@ -165,6 +165,7 @@ async function cargar() {
   S.polizas = S.todas.filter((p) => !p.anulada);      // todo el programa trabaja con las activas
   S.anuladas = S.todas.filter((p) => p.anulada);
   S.version = j.version;
+  S.exe = j.exe || '';
   S.borrador = j.borrador || null;
   S.update = j.update;
   S.config = j.config;
@@ -1145,7 +1146,7 @@ function secProg() {
   return `
     <div class="cfg-card"><h4>Actualizaciones</h4>
       <p class="sub">Con internet, el programa avisa solo cuando hay una versión nueva. Tus datos nunca se tocan al actualizar.</p>
-      <div class="cfg-row" style="margin-top:0"><span>Versión instalada: <b>${esc(S.version)}</b></span><button type="button" class="btn" id="cfg-upd">Buscar actualizaciones</button></div>
+      <div class="cfg-row" style="margin-top:0"><span>Versión instalada: <b>${esc(S.version)}</b>${S.exe ? `<br><small class="muted">Programa en uso: ${esc(S.exe)}</small>` : ''}</span><button type="button" class="btn" id="cfg-upd">Buscar actualizaciones</button></div>
       <p class="sub" id="cfg-upd-msg" role="status"></p>
       <button type="button" class="btn solid" id="cfg-upd-go" hidden>Actualizar ahora</button>
     </div>
@@ -2314,6 +2315,7 @@ function eventos() {
   try {
     await cargar();
     if (S.respaldo && S.respaldo.error) say('warn', S.respaldo.error, 25000);
+    if (S.update && S.update.fallo) say('warn', 'La actualización anterior no se pudo instalar: ' + S.update.fallo + ' Probá de nuevo desde «Buscar actualizaciones».', 30000);
     if (S.borrador) ofrecerBorrador(); else await revisarNovedades();
   } catch (e) {
     say('err', 'No se pudieron cargar los datos: ' + e.message);
