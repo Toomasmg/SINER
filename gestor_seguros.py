@@ -38,6 +38,9 @@ CAMPOS = ["nro_poliza", "asegurado", "patente", "tipo", "marca", "modelo", "emai
           "compania", "vig_inicio", "vig_fin", "mios", "trato", "dni", "nacimiento", "prima", "ramo", "detalle"]
 
 
+CARPETA_RESPALDOS_VERSION = "Respaldos antes de actualizar"     # copia de la base antes de cada cambio de estructura
+
+
 def resolver_db():
     """Base junto al .exe (o en LocalAppData si esa carpeta no es escribible).
     La primera vez se copia la base precargada que viene dentro del programa."""
@@ -60,7 +63,7 @@ def resolver_db():
 
 
 DB_PATH = resolver_db()
-APP_VERSION = "1.8.3"
+APP_VERSION = "1.8.4"
 REPO = "Toomasmg/gestor-seguros"
 UPDATE = {"comprobado": False, "disponible": False, "version": "", "url": "", "sha": "", "tam": 0, "notas": "", "error": "", "fallo": ""}
 VENTANA = None
@@ -279,7 +282,9 @@ def migrar(con, path):
     except sqlite3.Error:
         con_datos = False
     if con_datos and path != ":memory:":
-        copia = f"{path}.respaldo-antes-de-v{pendientes[-1][0]}"
+        carpeta = os.path.join(os.path.dirname(os.path.abspath(path)), CARPETA_RESPALDOS_VERSION)
+        os.makedirs(carpeta, exist_ok=True)
+        copia = os.path.join(carpeta, f"{os.path.basename(path)}.respaldo-antes-de-v{pendientes[-1][0]}")
         if not os.path.exists(copia):
             destino = sqlite3.connect(copia)
             con.backup(destino)
@@ -1940,6 +1945,39 @@ def _cerrar_copias_viejas():
                 subprocess.run(["taskkill", "/F", "/PID", partes[1]], capture_output=True, timeout=10, creationflags=0x08000000)
 
 
+def _ordenar_carpeta():
+    """Deja la carpeta del programa prolija: las copias de la base que se hacen antes de cada actualización van a su
+    propia carpeta (no se borra ninguna) y se eliminan las copias viejas del programa que quedaron sueltas."""
+    base = os.path.dirname(os.path.abspath(DB_PATH))
+    destino = os.path.join(base, CARPETA_RESPALDOS_VERSION)
+    try:
+        for nombre in os.listdir(base):
+            if ".respaldo-antes-de-v" in nombre and os.path.isfile(os.path.join(base, nombre)):
+                os.makedirs(destino, exist_ok=True)
+                final = os.path.join(destino, nombre)
+                if not os.path.exists(final):
+                    os.replace(os.path.join(base, nombre), final)
+                    registro(f"respaldo ordenado: {nombre}")
+    except OSError as e:
+        registro(f"no se pudieron ordenar los respaldos: {e}")
+    if not getattr(sys, "frozen", False):
+        return
+    propio = os.path.normcase(os.path.abspath(sys.executable))
+    try:
+        for nombre in os.listdir(APP_DIR):
+            ruta = os.path.join(APP_DIR, nombre)
+            bajo = nombre.lower()
+            if (bajo.startswith(("siner", "gestorseguros")) and ".exe" in bajo and os.path.isfile(ruta)
+                    and os.path.normcase(os.path.abspath(ruta)) != propio and os.path.getsize(ruta) > 5_000_000):
+                try:
+                    os.remove(ruta)
+                    registro(f"borré una copia vieja del programa: {nombre}")
+                except OSError as e:
+                    registro(f"no pude borrar la copia vieja {nombre}: {e}")
+    except OSError:
+        pass
+
+
 # ------------------------------------------------------------------ ventana y ciclo de vida
 def _buscar_navegador():
     pf = os.environ.get("ProgramFiles", r"C:\Program Files")
@@ -2036,6 +2074,7 @@ def main():
         _cerrar_copias_viejas()
     registro(f"arranca ({sys.executable})")
     _leer_fallo_update()
+    _ordenar_carpeta()
     srv = None
     for puerto in list(range(47931, 47941)) + [0]:     # puerto fijo: así el navegador recuerda las preferencias
         try:
