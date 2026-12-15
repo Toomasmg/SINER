@@ -1,4 +1,4 @@
-﻿# Gestor de Seguros
+﻿# SINER
 
 Programa de escritorio (Windows) para llevar el libro de pólizas de una productora de seguros:
 búsqueda por patente / asegurado / N° de póliza, vencimientos con alerta a 12 días, calendario,
