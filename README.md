@@ -1,5 +1,9 @@
-﻿<p align="center">
-  <img src="web/logo-texto.png" width="360" alt="Siner">
+﻿<p align="right">
+  <b>Español</b> · <a href="README.en.md">English</a>
+</p>
+
+<p align="center">
+  <img src="docs/logo-animado.svg" width="360" alt="Siner">
 </p>
 
 <h3 align="center">Gestor de pólizas para productores de seguros.<br>Sin internet, con los datos en tu computadora.</h3>
