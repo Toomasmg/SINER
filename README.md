@@ -3,6 +3,10 @@
 Programa de escritorio para Windows que lleva el libro de pólizas de una productora de seguros: clientes, vencimientos,
 renovaciones, cobros y comisiones. Funciona **sin internet** y todos los datos quedan en un archivo local.
 
+![Siner en uso: listado, vencimientos, WhatsApp en tanda, comisiones y ficha, con datos ficticios](docs/screenshots/demo-uso.gif)
+
+*Demo con datos ficticios: listado, vencimientos, WhatsApp en tanda, comisiones, pagos pendientes y ficha de una póliza.*
+
 ![Listado de pólizas](docs/screenshots/01-polizas.png)
 
 ## Funciones
