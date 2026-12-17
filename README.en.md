@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/logo-animado.svg" width="360" alt="Siner">
+  <img src="docs/logo-animado.png" width="360" alt="Siner">
 </p>
 
 <h3 align="center">Policy manager for insurance brokers.<br>No internet needed, your data stays on your computer.</h3>
