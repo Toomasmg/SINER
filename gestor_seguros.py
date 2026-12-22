@@ -63,8 +63,9 @@ def resolver_db():
 
 
 DB_PATH = resolver_db()
-APP_VERSION = "1.9.0"
-REPO = "Toomasmg/gestor-seguros"
+APP_VERSION = "1.9.1"
+REPO = "Toomasmg/SINER"
+REPO_ANTERIOR = "Toomasmg/gestor-seguros"       # nombre viejo: se sigue aceptando en los enlaces de descarga
 UPDATE = {"comprobado": False, "disponible": False, "version": "", "url": "", "sha": "", "tam": 0, "notas": "", "error": "", "fallo": ""}
 VENTANA = None
 TOKEN = secrets.token_urlsafe(24)
@@ -1348,7 +1349,7 @@ def renovar_datos(d):
 
 
 # ------------------------------------------------------------------ archivos adjuntos
-_URL_WA = re.compile(r"^(https://wa\.me/\d{6,16}(\?[^\s]*)?|https://web\.whatsapp\.com/send\?[^\s]+|whatsapp://send\?[^\s]+|https://github\.com/Toomasmg/gestor-seguros/releases/latest)$")
+_URL_WA = re.compile(r"^(https://wa\.me/\d{6,16}(\?[^\s]*)?|https://web\.whatsapp\.com/send\?[^\s]+|whatsapp://send\?[^\s]+|https://github\.com/Toomasmg/SINER/releases/latest)$")
 _RESERVADOS = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)), *(f"LPT{i}" for i in range(1, 10))}
 
 
@@ -1765,7 +1766,7 @@ def comprobar_actualizacion():
         if not exe:
             return
         url = exe.get("browser_download_url", "")
-        if not url.startswith(f"https://github.com/{REPO}/releases/download/"):
+        if not url.startswith(tuple(f"https://github.com/{r}/releases/download/" for r in (REPO, REPO_ANTERIOR))):
             return
         sha = (exe.get("digest") or "").removeprefix("sha256:").strip().lower()
         if not sha and nombre_exe + ".sha256" in activos:

@@ -16,7 +16,7 @@ param(
     [string]$Notas = ""
 )
 $ErrorActionPreference = "Stop"
-$repo = "Toomasmg/gestor-seguros"
+$repo = "Toomasmg/SINER"
 $raiz = Split-Path -Parent $PSScriptRoot
 Set-Location $raiz
 

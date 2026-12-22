@@ -2010,7 +2010,7 @@ function eventosUpdate() {
   $('#dlg-upd').addEventListener('cancel', () => { updPosponer = Date.now() + 3600000; updPreguntada = ''; });
   $('#upd-manual').addEventListener('click', async () => {
     posponer(24 * 3600000);
-    try { await api('/api/abrir-url', { url: 'https://github.com/Toomasmg/gestor-seguros/releases/latest' }); say('ok', 'Se abrió la página de descarga. Bajá «Siner.exe» y reemplazalo con el programa cerrado.', 15000); } catch (e) { falla(e); }
+    try { await api('/api/abrir-url', { url: 'https://github.com/Toomasmg/SINER/releases/latest' }); say('ok', 'Se abrió la página de descarga. Bajá «Siner.exe» y reemplazalo con el programa cerrado.', 15000); } catch (e) { falla(e); }
   });
   $('#upd-ahora').addEventListener('click', async () => { $('#dlg-upd').close(); await guardarBorrador(); actualizar(true); });
   setInterval(intentarPreguntarUpdate, 20000);
