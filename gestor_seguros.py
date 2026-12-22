@@ -63,7 +63,7 @@ def resolver_db():
 
 
 DB_PATH = resolver_db()
-APP_VERSION = "1.8.4"
+APP_VERSION = "1.9.0"
 REPO = "Toomasmg/gestor-seguros"
 UPDATE = {"comprobado": False, "disponible": False, "version": "", "url": "", "sha": "", "tam": 0, "notas": "", "error": "", "fallo": ""}
 VENTANA = None
@@ -1020,7 +1020,8 @@ def exportar_pdf(ids, vista, anuladas=False):
     enc, anchos, data = tabla_export(ids, anuladas)
     est = getSampleStyleSheet()
     nombre = {"todas": "Listado general", "compania": "Listado por compañía",
-              "venc": "Listado por vencimientos", "anuladas": "Pólizas anuladas"}.get(vista, "Listado")
+              "venc": "Listado por vencimientos", "anuladas": "Pólizas anuladas",
+              "norenov": "Pólizas no renovadas"}.get(vista, "Listado")
     buf = io.BytesIO()
     doc = SimpleDocTemplate(buf, pagesize=landscape(A4), leftMargin=18, rightMargin=18, topMargin=22,
                             bottomMargin=22, title="Pólizas")
@@ -2010,7 +2011,7 @@ def abrir_ventana(url):
 
 
 def alertas_pendientes():
-    return sum(1 for p in db.polizas() if not p.get("anulada") and (dias_restantes(p["vig_fin"]) is not None
+    return sum(1 for p in db.polizas() if not p.get("anulada") and p.get("seguimiento") != "no_renueva" and (dias_restantes(p["vig_fin"]) is not None
                                            and dias_restantes(p["vig_fin"]) <= ALERTA_DIAS))
 
 
