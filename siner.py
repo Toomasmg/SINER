@@ -1,4 +1,4 @@
-"""Gestor de Seguros: servidor local (SQLite) + interfaz web en una ventana propia (Edge/Chrome en modo app)."""
+"""Siner: servidor local (SQLite) + interfaz web en una ventana propia (Edge/Chrome en modo app)."""
 import hmac
 import io
 import json
@@ -41,13 +41,40 @@ CAMPOS = ["nro_poliza", "asegurado", "patente", "tipo", "marca", "modelo", "emai
 CARPETA_RESPALDOS_VERSION = "Respaldos antes de actualizar"     # copia de la base antes de cada cambio de estructura
 
 
+def _carpeta_heredada(vieja, nueva):
+    """Las versiones anteriores usaban otro nombre de carpeta. Se renombra una sola vez, sin borrar nada;
+    si no se puede (está en uso), se sigue usando la de siempre para no perder de vista los datos."""
+    if not os.path.isdir(vieja):
+        return nueva
+    if not os.path.exists(nueva):
+        try:
+            os.rename(vieja, nueva)
+            return nueva
+        except OSError:
+            return vieja
+    solo_vieja = os.path.exists(os.path.join(vieja, "seguros.db")) and not os.path.exists(os.path.join(nueva, "seguros.db"))
+    return vieja if solo_vieja else nueva
+
+
+def _carpeta_datos():
+    """Carpeta del programa en LocalAppData: registro, perfil de la ventana y, a veces, la base."""
+    base = os.environ.get("LOCALAPPDATA", APP_DIR)
+    nueva = os.path.join(base, "Siner")
+    if os.environ.get("SEGUROS_DB"):                       # pruebas: no tocar las carpetas reales
+        return nueva
+    return _carpeta_heredada(os.path.join(base, "GestorSeguros"), nueva)
+
+
+CARPETA_DATOS = _carpeta_datos()
+
+
 def resolver_db():
     """Base junto al .exe (o en LocalAppData si esa carpeta no es escribible).
     La primera vez se copia la base precargada que viene dentro del programa."""
     if os.environ.get("SEGUROS_DB"):
         return os.environ["SEGUROS_DB"]
     junto = os.path.join(APP_DIR, "seguros.db")
-    local_dir = os.path.join(os.environ.get("LOCALAPPDATA", APP_DIR), "GestorSeguros")
+    local_dir = CARPETA_DATOS
     local = os.path.join(local_dir, "seguros.db")
     if os.path.exists(junto):
         return junto
@@ -63,8 +90,8 @@ def resolver_db():
 
 
 DB_PATH = resolver_db()
-APP_VERSION = "1.8.4"
-REPO = "Toomasmg/gestor-seguros"
+APP_VERSION = "1.9.2"
+REPO = "Toomasmg/SINER"
 UPDATE = {"comprobado": False, "disponible": False, "version": "", "url": "", "sha": "", "tam": 0, "notas": "", "error": "", "fallo": ""}
 VENTANA = None
 TOKEN = secrets.token_urlsafe(24)
@@ -1020,7 +1047,8 @@ def exportar_pdf(ids, vista, anuladas=False):
     enc, anchos, data = tabla_export(ids, anuladas)
     est = getSampleStyleSheet()
     nombre = {"todas": "Listado general", "compania": "Listado por compañía",
-              "venc": "Listado por vencimientos", "anuladas": "Pólizas anuladas"}.get(vista, "Listado")
+              "venc": "Listado por vencimientos", "anuladas": "Pólizas anuladas",
+              "norenov": "Pólizas no renovadas"}.get(vista, "Listado")
     buf = io.BytesIO()
     doc = SimpleDocTemplate(buf, pagesize=landscape(A4), leftMargin=18, rightMargin=18, topMargin=22,
                             bottomMargin=22, title="Pólizas")
@@ -1239,7 +1267,8 @@ def carpeta_respaldo(cfg=None):
     if os.environ.get("SEGUROS_DB"):                       # pruebas: nunca ensuciar Documentos
         return DB_PATH + "_respaldos"
     docs = os.path.join(os.path.expanduser("~"), "Documents")
-    return os.path.join(docs if os.path.isdir(docs) else APP_DIR, "Respaldos Gestor de Seguros")
+    base = docs if os.path.isdir(docs) else APP_DIR
+    return _carpeta_heredada(os.path.join(base, "Respaldos Gestor de Seguros"), os.path.join(base, "Respaldos Siner"))
 
 
 def _rotar_respaldos(carpeta, cantidad):
@@ -1347,7 +1376,7 @@ def renovar_datos(d):
 
 
 # ------------------------------------------------------------------ archivos adjuntos
-_URL_WA = re.compile(r"^(https://wa\.me/\d{6,16}(\?[^\s]*)?|https://web\.whatsapp\.com/send\?[^\s]+|whatsapp://send\?[^\s]+|https://github\.com/Toomasmg/gestor-seguros/releases/latest)$")
+_URL_WA = re.compile(r"^(https://wa\.me/\d{6,16}(\?[^\s]*)?|https://web\.whatsapp\.com/send\?[^\s]+|whatsapp://send\?[^\s]+|https://github\.com/Toomasmg/SINER/releases/latest)$")
 _RESERVADOS = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)), *(f"LPT{i}" for i in range(1, 10))}
 
 
@@ -1727,7 +1756,7 @@ def _version(s):
     return tuple(int(x) for x in re.findall(r"\d+", str(s))[:3]) or (0,)
 
 
-_ARCHIVO_FALLO = os.path.join(os.environ.get("LOCALAPPDATA", APP_DIR), "GestorSeguros", "update_fallo.txt")
+_ARCHIVO_FALLO = os.path.join(CARPETA_DATOS, "update_fallo.txt")
 
 
 def _leer_fallo_update():
@@ -1751,7 +1780,7 @@ def comprobar_actualizacion():
     UPDATE.update(comprobado=True, error="")
     try:
         req = urllib.request.Request(f"https://api.github.com/repos/{REPO}/releases/latest",
-                                     headers={"User-Agent": "GestorSeguros-actualizador", "Accept": "application/vnd.github+json"})
+                                     headers={"User-Agent": "Siner-actualizador", "Accept": "application/vnd.github+json"})
         with urllib.request.urlopen(req, timeout=6) as r:
             info = json.loads(r.read().decode("utf-8"))
         tag = info.get("tag_name", "")
@@ -1759,7 +1788,7 @@ def comprobar_actualizacion():
             UPDATE.update(disponible=False)
             return
         activos = {a.get("name"): a for a in info.get("assets", [])}
-        nombre_exe = "Siner.exe" if "Siner.exe" in activos else "GestorSeguros.exe"   # las versiones viejas publicaban «GestorSeguros.exe»
+        nombre_exe = "Siner.exe"
         exe = activos.get(nombre_exe)
         if not exe:
             return
@@ -1819,7 +1848,7 @@ def aplicar_actualizacion():
     destino = os.path.join(APP_DIR, "Siner.nuevo.exe")
     h = hashlib.sha256()
     try:
-        req = urllib.request.Request(UPDATE["url"], headers={"User-Agent": "GestorSeguros-actualizador"})
+        req = urllib.request.Request(UPDATE["url"], headers={"User-Agent": "Siner-actualizador"})
         with urllib.request.urlopen(req, timeout=40) as r, open(destino, "wb") as f:
             while True:
                 bloque = r.read(1 << 20)
@@ -1835,7 +1864,7 @@ def aplicar_actualizacion():
     if h.hexdigest() != UPDATE["sha"] or cabecera != b"MZ":
         os.remove(destino)
         return False, "La descarga no coincide con la firma de seguridad. No se instaló nada."
-    bat = os.path.join(tempfile.gettempdir(), "gestor_seguros_actualizar.bat")
+    bat = os.path.join(tempfile.gettempdir(), "siner_actualizar.bat")
     fallo = _ARCHIVO_FALLO
     os.makedirs(os.path.dirname(fallo), exist_ok=True)
     registro(f"actualizando {APP_VERSION} -> {UPDATE.get('version')} en {sys.executable}")
@@ -1871,7 +1900,7 @@ start "" "%VIEJO%"
 
 
 # ------------------------------------------------------------------ registro de lo que pasa (para saber por qué se cierra)
-_LOG = os.path.join(os.environ.get("LOCALAPPDATA", APP_DIR), "GestorSeguros", "registro.log")
+_LOG = os.path.join(CARPETA_DATOS, "registro.log")
 
 
 def registro(texto):
@@ -1908,7 +1937,7 @@ def _soy_la_unica_instancia():
     try:
         import ctypes
         k = ctypes.windll.kernel32
-        _MUTEX = k.CreateMutexW(None, False, "Local\\SinerGestorSeguros")
+        _MUTEX = k.CreateMutexW(None, False, "Local\\Siner")
         return k.GetLastError() != 183                    # 183 = ya existía
     except Exception:
         return True
@@ -2001,7 +2030,7 @@ def abrir_ventana(url):
     if not exe:
         webbrowser.open(url)
         return None
-    perfil = os.path.join(os.environ.get("LOCALAPPDATA", APP_DIR), "GestorSeguros", "perfil")
+    perfil = os.path.join(CARPETA_DATOS, "perfil")
     os.makedirs(perfil, exist_ok=True)
     args = [exe, f"--app={url}", f"--user-data-dir={perfil}", "--start-maximized",
             "--no-first-run", "--no-default-browser-check", "--disable-background-mode",
@@ -2010,7 +2039,7 @@ def abrir_ventana(url):
 
 
 def alertas_pendientes():
-    return sum(1 for p in db.polizas() if not p.get("anulada") and (dias_restantes(p["vig_fin"]) is not None
+    return sum(1 for p in db.polizas() if not p.get("anulada") and p.get("seguimiento") != "no_renueva" and (dias_restantes(p["vig_fin"]) is not None
                                            and dias_restantes(p["vig_fin"]) <= ALERTA_DIAS))
 
 

@@ -9,7 +9,7 @@
 <h3 align="center">Gestor de pólizas para productores de seguros.<br>Sin internet, con los datos en tu computadora.</h3>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/versión-1.8.4-D8A93A?style=for-the-badge&labelColor=0d1117" alt="versión 1.8.4">
+  <img src="https://img.shields.io/badge/versión-1.9.2-D8A93A?style=for-the-badge&labelColor=0d1117" alt="versión 1.9.2">
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-1f6feb?style=for-the-badge&labelColor=0d1117" alt="Windows 10 y 11">
   <img src="https://img.shields.io/badge/Python-3-3776ab?style=for-the-badge&labelColor=0d1117" alt="Python 3">
   <img src="https://img.shields.io/badge/sin%20internet-funciona-3fb950?style=for-the-badge&labelColor=0d1117" alt="funciona sin internet">
@@ -33,7 +33,7 @@ Todo queda en un archivo local `seguros.db`, así que funciona **sin internet**.
 
 ## ⚡ En 30 segundos
 
-1. Descargá `Siner.exe` desde la [última versión publicada](https://github.com/Toomasmg/gestor-seguros/releases/latest).
+1. Descargá `Siner.exe` desde la [última versión publicada](https://github.com/Toomasmg/SINER/releases/latest).
 2. Guardalo en una carpeta propia, por ejemplo `Documentos\Siner`. **Ahí se crea la base de datos `seguros.db`.**
 3. Abrilo. Se abre en su propia ventana.
 
@@ -57,6 +57,7 @@ Todo queda en un archivo local `seguros.db`, así que funciona **sin internet**.
 | **Saber quién respondió** | *Seguimiento* marca cada cliente como sin avisar, avisado, respondió o no renueva, y calcula el porcentaje de renovación de los últimos 90 días. |
 | **Controlar cobros y comisiones** | Cuánto ya cobraste, cuánto falta que paguen y el total si pagan todos, por mes y por compañía. Se exporta a Excel o PDF. |
 | **Verificar la liquidación** | Compara el Excel que te manda la compañía con lo que calculó el programa. No modifica ningún dato. |
+| **Apartar a los que no renuevan** | *No renovados* junta a los clientes que no siguen y las pólizas vencidas sin renovar, sin borrar nada. |
 | **Cargar seguros que no son de auto** | Hogar, vida, comercio, accidentes personales u otros, con una descripción de lo asegurado. |
 
 <a id="pantallas"></a>
@@ -87,7 +88,7 @@ Todo queda en un archivo local `seguros.db`, así que funciona **sin internet**.
 
 **Requisitos:** Windows 10 u 11 y Microsoft Edge o Google Chrome (Edge ya viene con Windows).
 
-1. Descargá `Siner.exe` desde la [última versión publicada](https://github.com/Toomasmg/gestor-seguros/releases/latest).
+1. Descargá `Siner.exe` desde la [última versión publicada](https://github.com/Toomasmg/SINER/releases/latest).
 2. Guardalo en una carpeta propia. Ahí se crea `seguros.db` la primera vez.
 3. Abrilo. Se abre maximizado, en su propia ventana.
 
@@ -100,10 +101,10 @@ Todo queda en un archivo local `seguros.db`, así que funciona **sin internet**.
 **Requisitos:** Windows, Python 3 (probado con 3.14) y Microsoft Edge o Chrome.
 
 ```powershell
-git clone https://github.com/Toomasmg/gestor-seguros.git
-cd gestor-seguros
+git clone https://github.com/Toomasmg/SINER.git
+cd SINER
 pip install openpyxl pypdf reportlab
-python gestor_seguros.py
+python siner.py
 ```
 
 El programa levanta el servidor local en `http://127.0.0.1:47931` (o el siguiente puerto libre) y abre la ventana.
@@ -114,7 +115,7 @@ El programa levanta el servidor local en `http://127.0.0.1:47931` (o el siguient
 ```powershell
 pip install pyinstaller
 python -m PyInstaller --noconfirm --onefile --windowed --name Siner --icon web_icon.ico `
-    --add-data "web;web" --exclude-module tkinter --exclude-module tkcalendar --exclude-module babel gestor_seguros.py
+    --add-data "web;web" --exclude-module tkinter --exclude-module tkcalendar --exclude-module babel siner.py
 ```
 
 El resultado queda en `dist\Siner.exe`.
@@ -127,12 +128,10 @@ El resultado queda en `dist\Siner.exe`.
 `tools\publicar.ps1` compila el `.exe`, calcula su SHA-256 y crea el *Release* en GitHub. Requiere la CLI `gh` autenticada y el repositorio limpio, con todo subido.
 
 ```powershell
-# 1. Subir APP_VERSION en gestor_seguros.py (y agregar una migración si cambia la base)
+# 1. Subir APP_VERSION en siner.py (y agregar una migración si cambia la base)
 # 2. Commit y push
-powershell -ExecutionPolicy Bypass -File tools\publicar.ps1 -Version 1.8.4 -Notas "qué cambió"
+powershell -ExecutionPolicy Bypass -File tools\publicar.ps1 -Version 1.9.2 -Notas "qué cambió"
 ```
-
-El script sube `Siner.exe` y también una copia `GestorSeguros.exe`, porque las versiones anteriores buscan ese nombre para actualizarse.
 
 </details>
 
@@ -143,7 +142,7 @@ El script sube `Siner.exe` y también una copia `GestorSeguros.exe`, porque las 
 | Variable | Obligatoria | Para qué |
 |---|---|---|
 | `SEGUROS_DB` | No | Ruta de una base alternativa, para pruebas con datos ficticios. Si no se define, se usa `seguros.db` junto al programa. |
-| `LOCALAPPDATA` | No (la define Windows) | Carpeta del perfil del navegador (`GestorSeguros\perfil`) y del registro de eventos (`GestorSeguros\registro.log`). |
+| `LOCALAPPDATA` | No (la define Windows) | Carpeta del perfil del navegador (`Siner\perfil`) y del registro de eventos (`Siner\registro.log`). |
 
 No hay claves ni secretos en el código, y no hacen falta para usarlo.
 
@@ -151,7 +150,7 @@ No hay claves ni secretos en el código, y no hacen falta para usarlo.
 <summary><b>Estructura del proyecto</b></summary>
 
 ```
-gestor_seguros.py          Backend: base SQLite, migraciones, servidor HTTP local, actualizaciones y ventana
+siner.py                   Backend: base SQLite, migraciones, servidor HTTP local, actualizaciones y ventana
 web/
   index.html               Pantallas y diálogos
   app.js                   Lógica de la interfaz (JavaScript sin frameworks)
@@ -164,7 +163,7 @@ web_icon.ico               Ícono del programa
 docs/screenshots/          Capturas y GIF de este README (datos ficticios)
 ```
 
-La base se versiona con `PRAGMA user_version`. Las migraciones están en la lista `MIGRACIONES` de `gestor_seguros.py`.
+La base se versiona con `PRAGMA user_version`. Las migraciones están en la lista `MIGRACIONES` de `siner.py`.
 
 </details>
 

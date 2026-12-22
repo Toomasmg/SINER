@@ -9,7 +9,7 @@
 <h3 align="center">Policy manager for insurance brokers.<br>No internet needed, your data stays on your computer.</h3>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.8.4-D8A93A?style=for-the-badge&labelColor=0d1117" alt="version 1.8.4">
+  <img src="https://img.shields.io/badge/version-1.9.2-D8A93A?style=for-the-badge&labelColor=0d1117" alt="version 1.9.2">
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-1f6feb?style=for-the-badge&labelColor=0d1117" alt="Windows 10 and 11">
   <img src="https://img.shields.io/badge/Python-3-3776ab?style=for-the-badge&labelColor=0d1117" alt="Python 3">
   <img src="https://img.shields.io/badge/offline-works-3fb950?style=for-the-badge&labelColor=0d1117" alt="works offline">
@@ -33,7 +33,7 @@ Everything lives in a local `seguros.db` file, so it works **without internet**.
 
 ## ⚡ In 30 seconds
 
-1. Download `Siner.exe` from the [latest release](https://github.com/Toomasmg/gestor-seguros/releases/latest).
+1. Download `Siner.exe` from the [latest release](https://github.com/Toomasmg/SINER/releases/latest).
 2. Put it in its own folder, for example `Documents\Siner`. **The `seguros.db` database is created there.**
 3. Open it. It runs in its own window.
 
@@ -57,6 +57,7 @@ Everything lives in a local `seguros.db` file, so it works **without internet**.
 | **Know who answered** | *Follow-up* marks each client as not contacted, contacted, replied or not renewing, and calculates the renewal rate for the last 90 days. |
 | **Track payments and commissions** | What you already collected, what is still owed, and the total if everyone pays, by month and by insurer. Export to Excel or PDF. |
 | **Check the settlement** | Compares the Excel file the insurer sends with what the program calculated. It never changes any data. |
+| **Set aside non-renewals** | *No renovados* collects the clients who are not renewing and the expired policies not yet renewed, without deleting anything. |
 | **Add non-auto policies** | Home, life, business, personal accident or other, with a description of what is insured. |
 
 <a id="screens"></a>
@@ -87,7 +88,7 @@ Everything lives in a local `seguros.db` file, so it works **without internet**.
 
 **Requirements:** Windows 10 or 11 and Microsoft Edge or Google Chrome (Edge comes with Windows).
 
-1. Download `Siner.exe` from the [latest release](https://github.com/Toomasmg/gestor-seguros/releases/latest).
+1. Download `Siner.exe` from the [latest release](https://github.com/Toomasmg/SINER/releases/latest).
 2. Put it in its own folder. `seguros.db` is created there the first time.
 3. Open it. It opens maximized, in its own window.
 
@@ -100,10 +101,10 @@ Everything lives in a local `seguros.db` file, so it works **without internet**.
 **Requirements:** Windows, Python 3 (tested with 3.14) and Microsoft Edge or Chrome.
 
 ```powershell
-git clone https://github.com/Toomasmg/gestor-seguros.git
-cd gestor-seguros
+git clone https://github.com/Toomasmg/SINER.git
+cd SINER
 pip install openpyxl pypdf reportlab
-python gestor_seguros.py
+python siner.py
 ```
 
 The program starts a local server at `http://127.0.0.1:47931` (or the next free port) and opens the window.
@@ -114,7 +115,7 @@ The program starts a local server at `http://127.0.0.1:47931` (or the next free 
 ```powershell
 pip install pyinstaller
 python -m PyInstaller --noconfirm --onefile --windowed --name Siner --icon web_icon.ico `
-    --add-data "web;web" --exclude-module tkinter --exclude-module tkcalendar --exclude-module babel gestor_seguros.py
+    --add-data "web;web" --exclude-module tkinter --exclude-module tkcalendar --exclude-module babel siner.py
 ```
 
 The result is in `dist\Siner.exe`.
@@ -127,12 +128,10 @@ The result is in `dist\Siner.exe`.
 `tools\publicar.ps1` builds the `.exe`, computes its SHA-256 and creates the *Release* on GitHub. It needs the `gh` CLI signed in and a clean repository with everything pushed.
 
 ```powershell
-# 1. Bump APP_VERSION in gestor_seguros.py (and add a migration if the database changes)
+# 1. Bump APP_VERSION in siner.py (and add a migration if the database changes)
 # 2. Commit and push
-powershell -ExecutionPolicy Bypass -File tools\publicar.ps1 -Version 1.8.4 -Notas "what changed"
+powershell -ExecutionPolicy Bypass -File tools\publicar.ps1 -Version 1.9.2 -Notas "what changed"
 ```
-
-The script uploads `Siner.exe` and also a `GestorSeguros.exe` copy, because older versions look for that name when updating.
 
 </details>
 
@@ -143,7 +142,7 @@ The script uploads `Siner.exe` and also a `GestorSeguros.exe` copy, because olde
 | Variable | Required | Purpose |
 |---|---|---|
 | `SEGUROS_DB` | No | Path to an alternative database, for tests with fictional data. If not set, `seguros.db` next to the program is used. |
-| `LOCALAPPDATA` | No (set by Windows) | Folder for the browser profile (`GestorSeguros\perfil`) and the event log (`GestorSeguros\registro.log`). |
+| `LOCALAPPDATA` | No (set by Windows) | Folder for the browser profile (`Siner\perfil`) and the event log (`Siner\registro.log`). |
 
 There are no keys or secrets in the code, and none are needed to use it.
 
@@ -151,7 +150,7 @@ There are no keys or secrets in the code, and none are needed to use it.
 <summary><b>Project structure</b></summary>
 
 ```
-gestor_seguros.py          Backend: SQLite database, migrations, local HTTP server, updates and window
+siner.py                   Backend: SQLite database, migrations, local HTTP server, updates and window
 web/
   index.html               Screens and dialogs
   app.js                   Interface logic (vanilla JavaScript)
@@ -164,7 +163,7 @@ web_icon.ico               Program icon
 docs/screenshots/          Screenshots and GIF for this README (fictional data)
 ```
 
-The database is versioned with `PRAGMA user_version`. Migrations are in the `MIGRACIONES` list in `gestor_seguros.py`.
+The database is versioned with `PRAGMA user_version`. Migrations are in the `MIGRACIONES` list in `siner.py`.
 
 </details>
 

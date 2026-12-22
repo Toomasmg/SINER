@@ -1,5 +1,5 @@
 'use strict';
-/* Gestor de Seguros — interfaz. JavaScript sin dependencias. */
+/* Siner — interfaz. JavaScript sin dependencias. */
 
 const TOKEN = document.querySelector('meta[name="token"]').content;
 const ALERTA = Number(document.querySelector('meta[name="alerta-dias"]').content) || 12;
@@ -60,6 +60,15 @@ const ANUL_COLS = [
   { k: 'anulada_el', t: 'Anulada el' },
   { k: 'motivo_anulacion', t: 'Motivo' },
 ];
+const NORENOV_COLS = [
+  { k: 'asegurado', t: 'Asegurado' },
+  { k: 'patente', t: 'Patente' },
+  { k: 'compania', t: 'Compañía' },
+  { k: 'nro_poliza', t: 'N° póliza' },
+  { k: 'celular', t: 'Celular' },
+  { k: 'vig_fin', t: 'Fin de vigencia' },
+  { k: 'seguimiento', t: 'Aviso' },
+];
 const POR_DEFECTO_OCULTAS = ['vig_inicio', 'dni', 'nacimiento', 'prima', 'pago', 'seguimiento'];          // se pueden mostrar desde «Más opciones»
 const AUTO_SI_HAY_DATOS = ['email', 'celular', 'mios', 'ramo'];
 const GRUPOS_CERRADOS = new Set(['b:90', 'b:mas']);
@@ -98,7 +107,7 @@ function eventosRail() {
 /* ---------- Estado ---------- */
 const S = {
   page: 'polizas',
-  polizas: [], todas: [], anuladas: [], rowsAnul: [], qa: '', version: '', update: null, exportBtn: null, config: null, respaldo: null, renov: {}, adjuntos: [], adjCuenta: {}, archivos: null, papelera: [], cfgSec: 'wa', tplAbiertos: new Set(), companias: [], dbPath: '',
+  polizas: [], cartera: [], norenov: [], rowsNR: [], qnr: '', nrTab: 'marcados', todas: [], anuladas: [], rowsAnul: [], qa: '', version: '', update: null, exportBtn: null, config: null, respaldo: null, renov: {}, adjuntos: [], adjCuenta: {}, archivos: null, papelera: [], cfgSec: 'wa', tplAbiertos: new Set(), companias: [], dbPath: '',
   vista: store.get('vista3', 'todas'),
   q: '', estado: '', comp: '',
   sort: store.get('sort3', { k: 'dias', dir: 1 }),
@@ -164,6 +173,9 @@ async function cargar() {
   });
   S.polizas = S.todas.filter((p) => !p.anulada);      // todo el programa trabaja con las activas
   S.anuladas = S.todas.filter((p) => p.anulada);
+  // «No renueva» sale de Pólizas y Vencimientos, pero sigue contando en Comisiones (S.polizas).
+  S.cartera = S.polizas.filter((p) => p.seguimiento !== 'no_renueva');
+  S.norenov = S.polizas.filter((p) => p.seguimiento === 'no_renueva');
   S.version = j.version;
   S.exe = j.exe || '';
   S.borrador = j.borrador || null;
@@ -232,7 +244,7 @@ function edadDe(iso) {
 const cmp = (a, b) => String(a ?? '').localeCompare(String(b ?? ''), 'es', { numeric: true, sensitivity: 'base' });
 const contar = () => {
   const c = { vigente: 0, porvencer: 0, vencida: 0, sin: 0, prox30: 0 };
-  S.polizas.forEach((p) => { c[p.est.k]++; if (p.dias != null && p.dias >= 0 && p.dias <= DIAS_AGENDA) c.prox30++; });
+  S.cartera.forEach((p) => { c[p.est.k]++; if (p.dias != null && p.dias >= 0 && p.dias <= DIAS_AGENDA) c.prox30++; });
   c.alertas = c.porvencer + c.vencida;
   return c;
 };
@@ -246,7 +258,7 @@ function ordenarPol(arr) {
   });
 }
 function filtrarPol() {
-  return S.polizas.filter((p) => {
+  return S.cartera.filter((p) => {
     if (S.q && !coincide(p, S.q)) return false;
     if (S.estado && p.est.k !== S.estado) return false;
     if (S.comp && (p.compania || '').toLowerCase() !== S.comp.toLowerCase()) return false;
@@ -254,7 +266,7 @@ function filtrarPol() {
   });
 }
 function filasVenc() {
-  let r = S.polizas.filter((p) => p.dias != null && !(S.soloSinAvisar && p.seguimiento));
+  let r = S.cartera.filter((p) => p.dias != null && !(S.soloSinAvisar && p.seguimiento));
   if (S.dia !== null) return r.filter((p) => p.vig_fin === S.dia);
   if (S.vsub === 'alertas') r = r.filter((p) => ['vencida', 'porvencer'].includes(p.est.k));
   else if (S.vsub === 'vencida') r = r.filter((p) => p.est.k === 'vencida');
@@ -294,6 +306,9 @@ function render() {
   const na = $('#nav-a');
   na.textContent = S.anuladas.length;
   na.hidden = !S.anuladas.length;
+  const nnr = $('#nav-nr');
+  nnr.textContent = S.norenov.length;
+  nnr.hidden = !S.norenov.length;
   const nRev = revisar().length, nr = $('#nav-r');
   nr.textContent = nRev; nr.hidden = !nRev;
   const rs = S.respaldo || {};
@@ -303,6 +318,7 @@ function render() {
   if (S.page === 'polizas') renderPolizas(c);
   else if (S.page === 'venc') renderVenc(c);
   else if (S.page === 'anul') renderAnul();
+  else if (S.page === 'norenov') renderNoRenov();
   else if (S.page === 'rev') renderRev();
   else if (S.page === 'com') renderCom();
   else renderComp();
@@ -314,7 +330,7 @@ function render() {
 
 function irA(page) {
   S.page = page;
-  ['polizas', 'venc', 'anul', 'rev', 'com', 'comp'].forEach((p) => { $('#page-' + p).hidden = p !== page; });
+  ['polizas', 'venc', 'anul', 'norenov', 'rev', 'com', 'comp'].forEach((p) => { $('#page-' + p).hidden = p !== page; });
   $$('.nav button').forEach((b) => (b.dataset.page === page ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
   if (page === 'venc' && !S.vsubElegido) S.vsub = contar().alertas ? 'alertas' : 'prox30';
   render();
@@ -344,11 +360,11 @@ function celda(p, k) {
     default: return p[k] ? esc(p[k]) : vacio;
   }
 }
-function filaHTML(p, cols) {
+function filaHTML(p, cols, extra = '') {
   const tds = cols.map((c) => `<td data-label="${esc(c.t)}">${celda(p, c.k)}</td>`).join('');
   const acciones = p.anulada
     ? `<button type="button" class="icon-btn" data-react="${p.id}" aria-label="Reactivar la póliza de ${esc(nombre(p))}" title="Reactivar">${icon('undo')}</button>`
-    : `${p.celular ? `<button type="button" class="icon-btn" data-wa="${p.id}" aria-label="Enviar WhatsApp a ${esc(nombre(p))}" title="WhatsApp">${icon('chat')}</button>` : ''}
+    : `${extra}${p.celular ? `<button type="button" class="icon-btn" data-wa="${p.id}" aria-label="Enviar WhatsApp a ${esc(nombre(p))}" title="WhatsApp">${icon('chat')}</button>` : ''}
       <button type="button" class="icon-btn" data-renew="${p.id}" aria-label="Renovar la póliza de ${esc(nombre(p))}" title="Renovar">${icon('refresh')}</button>
       <button type="button" class="icon-btn" data-edit="${p.id}" aria-label="Editar la póliza de ${esc(nombre(p))}">${icon('pencil')}</button>
       <button type="button" class="icon-btn danger" data-del="${p.id}" aria-label="Eliminar la póliza de ${esc(nombre(p))}">${icon('trash')}</button>`;
@@ -421,7 +437,7 @@ function renderPolizas(c, reintento = false) {
   $('#f-estado').classList.toggle('on', !!S.estado);
   $('#f-limpiar').hidden = !hayFiltros();
   $('#q-clear').hidden = !S.q;
-  $('#pol-sub').textContent = hayFiltros() ? `Mostrando ${S.rowsPol.length} de ${S.polizas.length}` : `${S.polizas.length} en total`;
+  $('#pol-sub').textContent = hayFiltros() ? `Mostrando ${S.rowsPol.length} de ${S.cartera.length}` : `${S.cartera.length} en total`;
 
   renderKpis(c);
 
@@ -456,7 +472,7 @@ function vacio(que, hay) {
   $('#tabla-' + que).hidden = !hay;
   if (hay) return;
   if (que === 'pol') {
-    e.innerHTML = !S.polizas.length
+    e.innerHTML = !S.cartera.length
       ? `<h3>Todavía no hay pólizas</h3><p>Creá la primera, o traé todas juntas desde un Excel (menú ⋯).</p>
          <div class="row-btns"><button type="button" class="btn solid" data-act="nueva">${icon('plus')}Nueva póliza</button></div>`
       : `<h3>Sin resultados</h3><p>Ninguna póliza coincide con lo que buscaste.</p>
@@ -465,6 +481,10 @@ function vacio(que, hay) {
     e.innerHTML = !S.anuladas.length
       ? '<h3>No hay pólizas anuladas</h3><p>Cuando anules una póliza desde su ficha, va a aparecer acá con todos sus datos y la vas a poder reactivar.</p>'
       : '<h3>Sin resultados</h3><p>Ninguna póliza anulada coincide con lo que buscaste.</p>';
+  } else if (que === 'norenov') {
+    e.innerHTML = S.qnr ? '<h3>Sin resultados</h3><p>Nada coincide con lo que buscaste.</p>'
+      : S.nrTab === 'vencidas' ? '<h3>No hay vencidas sin renovar</h3><p>Todas las pólizas vencidas ya están resueltas.</p>'
+        : '<h3>Nadie marcado como «No renueva»</h3><p>Podés marcarlos desde «Vencidas sin renovar» o desde la ficha, en Seguimiento.</p>';
   } else {
     e.innerHTML = '<h3>Nada para mostrar</h3><p>No hay pólizas en esta categoría.</p>';
   }
@@ -501,7 +521,7 @@ function renderGrafico() {
   const { y, m } = S.mes;
   $('#cal-titulo').textContent = `${MESES_L[m][0].toUpperCase()}${MESES_L[m].slice(1)} de ${y}`;
   const porFecha = new Map();
-  S.polizas.forEach((p) => { if (p.vig_fin) { if (!porFecha.has(p.vig_fin)) porFecha.set(p.vig_fin, []); porFecha.get(p.vig_fin).push(p); } });
+  S.cartera.forEach((p) => { if (p.vig_fin) { if (!porFecha.has(p.vig_fin)) porFecha.set(p.vig_fin, []); porFecha.get(p.vig_fin).push(p); } });
   const primero = new Date(y, m, 1);
   const desfase = (primero.getDay() + 6) % 7;                 // semana de lunes a domingo
   const inicio = new Date(y, m, 1 - desfase);
@@ -536,6 +556,38 @@ function renderAnul() {
   $('#thead-anul').innerHTML = encabezado(ANUL_COLS, false);
   $('#tbody-anul').innerHTML = S.rowsAnul.map((p) => filaHTML(p, ANUL_COLS)).join('');
   vacio('anul', S.rowsAnul.length);
+}
+
+/* ---------- Sección: No renovados ---------- */
+function renderNoRenov() {
+  const vencidas = S.cartera.filter((p) => p.dias != null && p.dias < 0);
+  const marcados = S.nrTab !== 'vencidas';
+  const base = marcados ? S.norenov : vencidas;
+  const q = S.qnr;
+  S.rowsNR = base.filter((p) => !q || coincide(p, q)).sort((a, b) => (marcados
+    ? (b.seguimiento_el || '').localeCompare(a.seguimiento_el || '')
+    : (b.vig_fin || '').localeCompare(a.vig_fin || '')) || cmp(a.asegurado, b.asegurado));
+  $('#nr-n-marcados').textContent = S.norenov.length;
+  $('#nr-n-vencidas').textContent = vencidas.length;
+  $$('#nr-views button').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.nr === 'marcados') === marcados)));
+  $('#norenov-sub').textContent = q ? `Mostrando ${S.rowsNR.length} de ${base.length}` : `${base.length} en total`;
+  $('#nr-nota').innerHTML = marcados
+    ? 'Clientes marcados como <b>«No renueva»</b>. No aparecen en Pólizas ni en Vencimientos. Si cambian de idea, usá «Volver a Pólizas» o renová la póliza.'
+    : 'Pólizas que ya vencieron y todavía no se renovaron. Si el cliente no va a seguir, marcala como <b>«No renueva»</b> y pasa a la otra pestaña.';
+  $('#thead-norenov').innerHTML = encabezado(NORENOV_COLS, false);
+  $('#tbody-norenov').innerHTML = S.rowsNR.map((p) => filaHTML(p, NORENOV_COLS, marcados
+    ? `<button type="button" class="icon-btn" data-volver="${p.id}" aria-label="Volver a Pólizas a ${esc(nombre(p))}" title="Volver a Pólizas">${icon('undo')}</button>`
+    : `<button type="button" class="icon-btn" data-norenueva="${p.id}" aria-label="Marcar que ${esc(nombre(p))} no renueva" title="No renueva">${icon('user-x')}</button>`)).join('');
+  vacio('norenov', S.rowsNR.length);
+}
+async function marcarRenovacion(id, estado) {
+  const p = S.todas.find((x) => x.id === id);
+  try {
+    await api('/api/poliza/seguimiento', { id, estado });
+    await cargar();
+    say('ok', estado === 'no_renueva' ? `${nombre(p)} pasó a No renovados.` : `${nombre(p)} volvió a Pólizas.`,
+      7000, { texto: 'Deshacer', fn: () => marcarRenovacion(id, p.seguimiento || '') });
+  } catch (e) { falla(e); }
 }
 
 /* ---------- Sección: Compañías ---------- */
@@ -1853,6 +1905,9 @@ const NOVEDADES = [
       como: ['Elegí el mes en «Resumen».', 'Tocá «Excel» o «PDF» arriba a la derecha.', 'Elegí dónde guardarlo.'], ir: irCom('resumen'), foco: '#com-exp' },
     { t: 'Controlar lo que te liquida la compañía', txt: 'Subís el Excel de la compañía y el programa lo compara con lo que calculó: te marca diferencias y pólizas que faltan. No cambia ningún dato.',
       como: ['Entrá a «Liquidación de la compañía».', 'Elegí la compañía y el Excel que te mandó.', 'Confirmá qué columna es cada cosa y tocá «Comparar con mis pólizas».'], ir: irCom('liq'), foco: '#com-body .com-tabs' } ] },
+  { v: '1.9.0', pasos: [
+    { t: 'Los que no renuevan, aparte', txt: 'La sección «No renovados» junta a los clientes que no siguen, para que no se mezclen con los vencimientos.',
+      como: ['En «Vencidas sin renovar» tocá el botón de la persona tachada en quien no vaya a seguir.', 'Pasa a «No renuevan» y deja de aparecer en Pólizas y Vencimientos. No se borra nada.', 'Si cambia de idea, tocá «Volver a Pólizas» o renovale la póliza.'], ir: () => irA('norenov'), foco: '#nr-views' } ] },
 ];
 const vNum = (v) => String(v || '0').split('.').reduce((a, n) => a * 1000 + (Number(n) || 0), 0);
 let TOUR = null;
@@ -1955,7 +2010,7 @@ function eventosUpdate() {
   $('#dlg-upd').addEventListener('cancel', () => { updPosponer = Date.now() + 3600000; updPreguntada = ''; });
   $('#upd-manual').addEventListener('click', async () => {
     posponer(24 * 3600000);
-    try { await api('/api/abrir-url', { url: 'https://github.com/Toomasmg/gestor-seguros/releases/latest' }); say('ok', 'Se abrió la página de descarga. Bajá «Siner.exe» y reemplazalo con el programa cerrado.', 15000); } catch (e) { falla(e); }
+    try { await api('/api/abrir-url', { url: 'https://github.com/Toomasmg/SINER/releases/latest' }); say('ok', 'Se abrió la página de descarga. Bajá «Siner.exe» y reemplazalo con el programa cerrado.', 15000); } catch (e) { falla(e); }
   });
   $('#upd-ahora').addEventListener('click', async () => { $('#dlg-upd').close(); await guardarBorrador(); actualizar(true); });
   setInterval(intentarPreguntarUpdate, 20000);
@@ -2002,7 +2057,7 @@ async function guardarRenombre(ev) {
 
 /* ---------- Aviso al abrir ---------- */
 function abrirAlertas() {
-  const lista = S.polizas.filter((p) => ['porvencer', 'vencida'].includes(p.est.k)).sort((a, b) => a.dias - b.dias);
+  const lista = S.cartera.filter((p) => ['porvencer', 'vencida'].includes(p.est.k)).sort((a, b) => a.dias - b.dias);
   if (!lista.length) { say('ok', `No hay pólizas vencidas ni que venzan en los próximos ${ALERTA} días.`); return; }
   const n = lista.length;
   $('#al-sub').textContent = `${n} póliza${n === 1 ? ' vencida o que vence' : 's vencidas o que vencen'} en ${ALERTA} días o menos.`;
@@ -2018,7 +2073,7 @@ function abrirAlertas() {
 
 /* ---------- Exportar / importar ---------- */
 async function exportar(formato) {
-  const filas = S.page === 'anul' ? S.rowsAnul : S.rowsPol;
+  const filas = S.page === 'anul' ? S.rowsAnul : S.page === 'norenov' ? S.rowsNR : S.rowsPol;
   if (!filas.length) { say('warn', 'No hay pólizas para exportar con los filtros actuales.'); return; }
   const ext = formato === 'pdf' ? 'pdf' : 'xlsx';
   const sugerido = `polizas_${toISO(hoy()).replaceAll('-', '')}.${ext}`;
@@ -2033,7 +2088,7 @@ async function exportar(formato) {
   }
   try {
     say('ok', 'Preparando archivo…', 30000);
-    const { blob, name } = await api('/api/export', { formato, ids: filas.map((p) => p.id), vista: S.page === 'anul' ? 'anuladas' : S.vista }, { blob: true });
+    const { blob, name } = await api('/api/export', { formato, ids: filas.map((p) => p.id), vista: S.page === 'anul' ? 'anuladas' : S.page === 'norenov' ? 'norenov' : S.vista }, { blob: true });
     if (handle) {
       const w = await handle.createWritable();
       await w.write(blob);
@@ -2149,7 +2204,7 @@ function eventos() {
   });
 
   // tablas (delegación) — pólizas y vencimientos
-  for (const t of ['pol', 'venc', 'anul']) {
+  for (const t of ['pol', 'venc', 'anul', 'norenov']) {
     $('#tbody-' + t).addEventListener('click', (e) => {
       const g = e.target.closest('[data-grp]');
       if (g) {
@@ -2160,6 +2215,8 @@ function eventos() {
       }
       const wa = e.target.closest('[data-wa]'); if (wa) { abrirWA(Number(wa.dataset.wa)); return; }
       const rn = e.target.closest('[data-renew]'); if (rn) { abrirRenovar(Number(rn.dataset.renew)); return; }
+      const vo = e.target.closest('[data-volver]'); if (vo) { marcarRenovacion(Number(vo.dataset.volver), ''); return; }
+      const nr = e.target.closest('[data-norenueva]'); if (nr) { marcarRenovacion(Number(nr.dataset.norenueva), 'no_renueva'); return; }
       const re = e.target.closest('[data-react]'); if (re) { reactivar(Number(re.dataset.react)); return; }
       const ed = e.target.closest('[data-edit]'); if (ed) { abrirForm(Number(ed.dataset.edit)); return; }
       const del = e.target.closest('[data-del]'); if (del) { eliminar(Number(del.dataset.del)); return; }
@@ -2223,11 +2280,14 @@ function eventos() {
   $('#form-anular').addEventListener('submit', confirmarAnular);
   $('#an-cancel').addEventListener('click', () => $('#dlg-anular').close());
   $('#q-anul').addEventListener('input', (e) => { S.qa = e.target.value; renderAnul(); });
+  $('#q-norenov').addEventListener('input', (e) => { S.qnr = e.target.value; renderNoRenov(); });
+  $('#nr-views').addEventListener('click', (e) => { const b = e.target.closest('[data-nr]'); if (b) { S.nrTab = b.dataset.nr; renderNoRenov(); } });
   $('#btn-update').addEventListener('click', actualizar);
   eventosConfig();
   // el botón «Exportar» de Anuladas abre el mismo menú que el de Pólizas
   $('#btn-export').addEventListener('click', () => { S.exportBtn = $('#btn-export'); });
   $('#btn-export-anul').addEventListener('click', () => { S.exportBtn = $('#btn-export-anul'); });
+  $('#btn-export-norenov').addEventListener('click', () => { S.exportBtn = $('#btn-export-norenov'); });
 
   // formulario
   $('#form').addEventListener('submit', guardarForm);

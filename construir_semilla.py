@@ -14,7 +14,7 @@ for ext in ("", "-wal", "-shm", "-journal"):
         pass
 os.environ["SEGUROS_DB"] = SEMILLA
 sys.path.insert(0, AQUI)
-import gestor_seguros as g  # noqa: E402
+import siner as g  # noqa: E402
 
 with open(EXCEL, "rb") as f:
     res = g.importar_xlsx(f.read())
