@@ -1,5 +1,5 @@
 'use strict';
-/* Gestor de Seguros — interfaz. JavaScript sin dependencias. */
+/* Siner — interfaz. JavaScript sin dependencias. */
 
 const TOKEN = document.querySelector('meta[name="token"]').content;
 const ALERTA = Number(document.querySelector('meta[name="alerta-dias"]').content) || 12;
